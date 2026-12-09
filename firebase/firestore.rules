@@ -1,0 +1,40 @@
+rules_version = '2';
+// Regras mínimas para a app do utilizador RUMO. O painel dos cuidadores e as
+// Cloud Functions (escalada, notificações, limpeza do histórico) usam estas coleções.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isCaregiverOf(userId) {
+      return signedIn() &&
+        exists(/databases/$(db)/documents/users/$(userId)/caregivers/$(request.auth.uid));
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isCaregiverOf(userId));
+      allow write: if signedIn() && request.auth.uid == userId;
+
+      match /locations/{locId} {
+        allow read: if signedIn() && (request.auth.uid == userId || isCaregiverOf(userId));
+        allow create: if signedIn() && request.auth.uid == userId;
+      }
+      // Criado pela Cloud Function que valida o código de ligação.
+      match /caregivers/{caregiverId} {
+        allow read: if signedIn() && (request.auth.uid == userId || request.auth.uid == caregiverId);
+      }
+    }
+
+    match /alerts/{alertId} {
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      allow read: if signedIn() &&
+        (resource.data.userId == request.auth.uid || isCaregiverOf(resource.data.userId));
+      // O utilizador só pode cancelar ou fechar; o "acknowledged" é escrito pela Cloud Function.
+      allow update: if signedIn() && resource.data.userId == request.auth.uid &&
+        request.resource.data.status in ['cancelled', 'resolved'];
+    }
+
+    match /linkCodes/{code} {
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      allow read, delete: if false; // só a Cloud Function lê e apaga
+    }
+  }
+}

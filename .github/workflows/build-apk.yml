@@ -1,0 +1,76 @@
+name: Compilar APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Gerar a parte Android e aplicar os ajustes da RUMO
+        run: |
+          flutter --version
+          flutter create --org pt.senselab --project-name rumo --platforms android .
+          rm -rf test
+          python3 ci/patch_android.py
+
+      - name: Dependências
+        run: flutter pub get
+
+      - name: Análise do código (informativa)
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings || true
+
+      - name: Chave de assinatura fixa (as atualizações instalam por cima)
+        run: |
+          mkdir -p ~/.android
+          cp ci/rumo-debug.keystore ~/.android/debug.keystore
+
+      - name: Compilar
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+        run: |
+          flutter build apk --release \
+            --build-number=${{ github.run_number }} \
+            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
+            --dart-define=FIREBASE_APP_ID="$FIREBASE_APP_ID" \
+            --dart-define=FIREBASE_SENDER_ID="$FIREBASE_SENDER_ID" \
+            --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" \
+            --dart-define=FIREBASE_STORAGE_BUCKET="$FIREBASE_STORAGE_BUCKET"
+          cp build/app/outputs/flutter-apk/app-release.apk RUMO.apk
+          ls -la RUMO.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RUMO-apk
+          path: RUMO.apk
+
+      - name: Publicar a APK numa release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: RUMO (compilação ${{ github.run_number }})
+          body: APK de teste da app RUMO para utilizadores. Instalar no Android 7 ou superior.
+          files: RUMO.apk
