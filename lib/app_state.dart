@@ -25,7 +25,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final cane = CaneManager();
   final backend = Backend();
   final location = LocationService();
-  final keepAlive = KeepAlive();
+  final keepAlive = CaneKeepAlive();
   late final AlertManager alerts;
 
   bool inForeground = true;

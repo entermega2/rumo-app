@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 
 /// Serviço em primeiro plano (Android) que mantém a ligação à bengala
 /// e a partilha de localização ativas com o ecrã desligado.
-class KeepAlive {
+class CaneKeepAlive {
   static const _ch = MethodChannel('pt.senselab.rumo/keepalive');
   bool running = false;
 
