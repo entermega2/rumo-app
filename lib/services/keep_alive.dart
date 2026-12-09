@@ -9,7 +9,7 @@ class KeepAlive {
   bool running = false;
 
   Future<void> start(String text) async {
-    if (!Platform.isAndroid) return;
+    if (!Platform.isAndroid || running) return;
     try {
       running = (await _ch.invokeMethod<bool>('start', {'text': text})) ?? false;
     } catch (_) {
